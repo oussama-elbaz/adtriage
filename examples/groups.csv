@@ -1,0 +1,5 @@
+Name,MemberOf
+Helpdesk,"CN=IT Admins,OU=Groups,DC=corp,DC=local"
+IT Admins,"CN=Domain Admins,CN=Users,DC=corp,DC=local"
+Domain Admins,
+Finance,
