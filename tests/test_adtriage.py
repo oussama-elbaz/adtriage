@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 
 from adtriage import cli
 from adtriage.model import parse_time, split_groups, load_users, load_csv
+from adtriage.groups import expand, load_group_rows, load_groups_csv
 from adtriage.plan import build_script
 from adtriage.rules import Settings, run_rules, Finding
 
@@ -112,6 +113,52 @@ class ExtraRuleTests(unittest.TestCase):
 
     def test_exclude(self):
         self.assertEqual(rules_for(row(userAccountControl="544"), exclude=("U",)), set())
+
+
+GROUPS = os.path.join(os.path.dirname(__file__), "..", "examples", "groups.csv")
+
+
+class NestedGroupTests(unittest.TestCase):
+    def test_expand_paths_and_cycles(self):
+        parents = load_group_rows([{"Name": "A", "MemberOf": "B"}, {"Name": "B", "MemberOf": "C"},
+                                   {"Name": "C", "MemberOf": "A"}])
+        got = expand(["A"], parents)
+        self.assertEqual(got["c"], ("A", "B", "C"))
+        self.assertEqual(set(got), {"a", "b", "c"})
+
+    def test_nested_admin_found_only_with_group_data(self):
+        r = row(SamAccountName="n", MemberOf="Helpdesk")
+        self.assertEqual(rules_for(r), set())
+        users = load_users([r])
+        fs = run_rules(users, Settings(now=NOW, group_parents=load_groups_csv(GROUPS)))
+        nested = [f for f in fs if f.rule == "AD-PRIV-NESTED"]
+        self.assertEqual(len(nested), 1)
+        self.assertIn("Helpdesk -> IT Admins -> Domain Admins", nested[0].message)
+
+    def test_nested_privilege_raises_other_severities(self):
+        r = row(SamAccountName="n", MemberOf="Helpdesk", PasswordNeverExpires="True")
+        fs = run_rules(load_users([r]), Settings(now=NOW, group_parents=load_groups_csv(GROUPS)))
+        self.assertIn(("AD-PWD-NOEXPIRE", "high"), {(f.rule, f.severity) for f in fs})
+
+    def test_direct_admin_is_not_reported_as_nested(self):
+        fs = run_rules(load_users([row(MemberOf="Domain Admins")]),
+                       Settings(now=NOW, group_parents=load_groups_csv(GROUPS)))
+        self.assertFalse([f for f in fs if f.rule == "AD-PRIV-NESTED"])
+
+    def test_groups_csv_missing_name(self):
+        with self.assertRaises(ValueError):
+            load_group_rows([{"Name": "", "MemberOf": "x"}])
+
+    def test_cli_groups_option(self):
+        with tempfile.TemporaryDirectory() as d:
+            u = os.path.join(d, "u.csv")
+            with open(u, "w") as fh:
+                fh.write("SamAccountName,Enabled,LastLogonDate,Created,MemberOf\n"
+                         "zed,True,2026-11-20T00:00:00Z,2024-01-01T00:00:00Z,Helpdesk\n")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                cli.main([u, "--now", "2026-11-30", "--groups", GROUPS])
+            self.assertIn("AD-PRIV-NESTED", buf.getvalue())
 
 
 class PlanTests(unittest.TestCase):
