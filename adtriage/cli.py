@@ -5,6 +5,7 @@ import sys
 from datetime import datetime, timezone
 
 from . import __version__, report
+from .groups import load_groups_csv
 from .model import load_csv
 from .plan import build_script
 from .rules import Settings, run_rules
@@ -21,6 +22,7 @@ def parse_args(argv):
     p.add_argument("--stale-days", type=int, default=90)
     p.add_argument("--password-max-age-days", type=int, default=365)
     p.add_argument("--exclude", action="append", default=[], metavar="SAM", help="skip this account (repeatable), e.g. service or break-glass accounts")
+    p.add_argument("--groups", metavar="CSV", help="group export (scripts/Export-AdGroups.ps1) to resolve nested membership")
     p.add_argument("--min-severity", choices=SEV, default="info")
     p.add_argument("--now", help="ISO date to treat as today (for reproducible runs)")
     p.add_argument("--plan", metavar="FILE", help="write a PowerShell clean-up script (all commands use -WhatIf)")
@@ -33,11 +35,12 @@ def main(argv=None) -> int:
     now = datetime.fromisoformat(a.now).replace(tzinfo=timezone.utc) if a.now else datetime.now(timezone.utc)
     try:
         users = load_csv(a.csv)
+        group_parents = load_groups_csv(a.groups) if a.groups else None
     except (OSError, ValueError) as exc:
         print(f"adtriage: {exc}", file=sys.stderr)
         return 2
     settings = Settings(now=now, stale_days=a.stale_days, password_max_age_days=a.password_max_age_days,
-                        exclude=tuple(a.exclude))
+                        exclude=tuple(a.exclude), group_parents=group_parents)
     findings = [f for f in run_rules(users, settings) if SEV.index(f.severity) >= SEV.index(a.min_severity)]
     sys.stdout.write(FORMATS[a.format](findings, len(users)))
     if a.plan:
