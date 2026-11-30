@@ -12,6 +12,8 @@ Built for helpdesk and sysadmin teams who need a quick, repeatable answer to "wh
    .\scripts\Export-AdUsers.ps1 -Path users.csv
    ```
 
+   For nested group detection also run `.\scripts\Export-AdGroups.ps1 -Path groups.csv`.
+
 2. Analyse the CSV anywhere:
 
    ```bash
@@ -19,6 +21,7 @@ Built for helpdesk and sysadmin teams who need a quick, repeatable answer to "wh
    python -m adtriage users.csv --format markdown > audit.md
    python -m adtriage users.csv --stale-days 60 --min-severity medium
    python -m adtriage users.csv --plan cleanup.ps1
+   python -m adtriage users.csv --groups groups.csv   # resolve nested groups
    ```
 
    Any `Get-ADUser | Export-Csv` file works if it has `SamAccountName` and some of the columns below. Timestamps can be ISO 8601 or raw FILETIME numbers.
@@ -39,6 +42,7 @@ Built for helpdesk and sysadmin teams who need a quick, repeatable answer to "wh
 | `AD-NO-PREAUTH` | high | Kerberos pre-auth not required (AS-REP roasting) |
 | `AD-PRIV-SPN` | high | Privileged account with a service principal name (Kerberoasting). SPNs on ordinary accounts are not flagged |
 | `AD-ADMINCOUNT-ORPHAN` | low | `adminCount=1` but not in a listed privileged group. Often a leftover, or nested membership |
+| `AD-PRIV-NESTED` | high | Privileged only through nested groups (needs `--groups`) |
 | `AD-SIDHISTORY` | medium | Populated `SIDHistory`, review migration leftovers |
 
 Use `--exclude NAME` (repeatable) to skip documented service or break-glass accounts.
@@ -70,7 +74,6 @@ Tests cover parsing (ISO and FILETIME), each rule and its edge cases, plan gener
 ## Roadmap
 
 - Computer account checks
-- Nested group resolution for privileged membership (today only direct `MemberOf` is checked, so nested admins are missed)
 - Fine-grained password policy (PSO) and `PASSWD_CANT_CHANGE` checks
 - HTML report
 
