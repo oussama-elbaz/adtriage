@@ -3,8 +3,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, asdict
 from datetime import datetime, timedelta
-from typing import Callable, Dict, List
+from typing import Callable, Dict, List, Optional
 
+from .groups import expand
 from .model import User, UAC_PASSWD_NOTREQD, UAC_TRUSTED_FOR_DELEGATION, UAC_DONT_REQUIRE_PREAUTH
 
 SEVERITY_ORDER = {"high": 0, "medium": 1, "low": 2, "info": 3}
@@ -22,6 +23,7 @@ class Settings:
     password_max_age_days: int = 365
     never_logged_in_grace_days: int = 14
     privileged_groups: tuple = DEFAULT_PRIVILEGED
+    group_parents: Optional[dict] = None  # from groups.load_groups_csv; enables nested resolution
     exclude: tuple = ()  # account names to skip (service accounts, break-glass)
 
 
@@ -36,9 +38,17 @@ class Finding:
         return asdict(self)
 
 
+def _paths(user: User, s: Settings) -> Dict[str, tuple]:
+    """Groups the user belongs to, direct and (when group data is given) nested."""
+    if s.group_parents is None:
+        return {g.lower(): (g,) for g in user.groups}
+    return expand(user.groups, s.group_parents)
+
+
 def _is_privileged(user: User, s: Settings) -> List[str]:
     wanted = {g.lower() for g in s.privileged_groups}
-    return [g for g in user.groups if g.lower() in wanted]
+    return [" -> ".join(path) if len(path) > 1 else path[0]
+            for name, path in _paths(user, s).items() if name in wanted]
 
 
 def stale_enabled(users, s):
@@ -95,6 +105,21 @@ def disabled_with_groups(users, s):
                 yield Finding("AD-DISABLED-GROUPS", "low", u.sam, f"disabled but still member of {len(u.groups)} groups")
 
 
+def privileged_via_nesting(users, s):
+    if s.group_parents is None:
+        return
+    for u in users:
+        if not u.enabled:
+            continue
+        direct = {g.lower() for g in u.groups}
+        wanted = {g.lower() for g in s.privileged_groups}
+        if direct & wanted:
+            continue
+        hits = [" -> ".join(p) for n, p in _paths(u, s).items() if n in wanted]
+        if hits:
+            yield Finding("AD-PRIV-NESTED", "high", u.sam, "privileged only through nesting: " + "; ".join(sorted(hits)))
+
+
 def unconstrained_delegation(users, s):
     for u in users:
         if u.enabled and u.uac & UAC_TRUSTED_FOR_DELEGATION:
@@ -128,7 +153,7 @@ def sid_history(users, s):
 RULES: List[Callable] = [
     stale_enabled, never_logged_in, password_never_expires, old_password,
     password_not_required, expired_but_enabled, disabled_with_groups,
-    unconstrained_delegation, asrep_roastable, privileged_with_spn, orphaned_admincount, sid_history,
+    privileged_via_nesting, unconstrained_delegation, asrep_roastable, privileged_with_spn, orphaned_admincount, sid_history,
 ]
 
 
