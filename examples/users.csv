@@ -1,0 +1,7 @@
+SamAccountName,Enabled,LastLogonDate,PasswordLastSet,PasswordNeverExpires,Created,AccountExpirationDate,userAccountControl,MemberOf,Description
+alice,True,2026-11-20T08:00:00Z,2026-09-01T00:00:00Z,False,2024-01-10T00:00:00Z,,512,"CN=Helpdesk,OU=Groups,DC=corp,DC=local",
+bob.admin,True,2026-05-01T08:00:00Z,2024-01-01T00:00:00Z,True,2022-03-01T00:00:00Z,,66048,Domain Admins;Helpdesk,Old admin
+carol,False,2026-01-15T08:00:00Z,2025-11-01T00:00:00Z,False,2023-02-01T00:00:00Z,,514,Domain Admins;Finance,Left company
+dave,True,,2026-02-01T00:00:00Z,False,2026-02-01T00:00:00Z,,544,Finance,Never used
+erin,True,2026-11-25T08:00:00Z,2026-10-01T00:00:00Z,False,2025-06-01T00:00:00Z,2026-10-31T00:00:00Z,512,Sales,Contractor
+frank,False,2025-12-01T08:00:00Z,2025-06-01T00:00:00Z,False,2021-01-01T00:00:00Z,,514,Sales;VPN;Finance,Left
