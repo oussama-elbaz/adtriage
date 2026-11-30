@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "adtriage"
+version = "0.1.0"
+description = "Audit Active Directory user exports and plan safe helpdesk clean-ups"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = []
+
+[project.scripts]
+adtriage = "adtriage.cli:main"
+
+[tool.setuptools]
+packages = ["adtriage"]
