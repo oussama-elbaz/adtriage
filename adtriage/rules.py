@@ -38,11 +38,22 @@ class Finding:
         return asdict(self)
 
 
+# Well-known primary group RIDs. The primary group is NOT listed in MemberOf.
+PRIMARY_GROUPS = {512: "Domain Admins", 518: "Schema Admins", 519: "Enterprise Admins",
+                  544: "Administrators", 548: "Account Operators", 549: "Server Operators",
+                  550: "Print Operators", 551: "Backup Operators"}
+
+
+def _direct(user: User) -> List[str]:
+    extra = PRIMARY_GROUPS.get(user.primary_group_id)
+    return user.groups + ([extra] if extra and extra.lower() not in {g.lower() for g in user.groups} else [])
+
+
 def _paths(user: User, s: Settings) -> Dict[str, tuple]:
     """Groups the user belongs to, direct and (when group data is given) nested."""
     if s.group_parents is None:
-        return {g.lower(): (g,) for g in user.groups}
-    return expand(user.groups, s.group_parents)
+        return {g.lower(): (g,) for g in _direct(user)}
+    return expand(_direct(user), s.group_parents)
 
 
 def _is_privileged(user: User, s: Settings) -> List[str]:
@@ -111,7 +122,7 @@ def privileged_via_nesting(users, s):
     for u in users:
         if not u.enabled:
             continue
-        direct = {g.lower() for g in u.groups}
+        direct = {g.lower() for g in _direct(u)}
         wanted = {g.lower() for g in s.privileged_groups}
         if direct & wanted:
             continue
