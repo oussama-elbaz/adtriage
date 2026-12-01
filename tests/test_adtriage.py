@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from adtriage import cli
 from adtriage.model import parse_time, split_groups, load_users, load_csv
 from adtriage.groups import expand, load_group_rows, load_groups_csv
+from adtriage.computers import load_computer_rows, run_computer_rules
 from adtriage.plan import build_script
 from adtriage.rules import Settings, run_rules, Finding
 
@@ -159,6 +160,66 @@ class NestedGroupTests(unittest.TestCase):
             with contextlib.redirect_stdout(buf):
                 cli.main([u, "--now", "2026-11-30", "--groups", GROUPS])
             self.assertIn("AD-PRIV-NESTED", buf.getvalue())
+
+
+COMPUTERS = os.path.join(os.path.dirname(__file__), "..", "examples", "computers.csv")
+
+
+class PrimaryGroupTests(unittest.TestCase):
+    def test_primary_group_counts_as_privileged(self):
+        r = rules_for(row(primaryGroupID="512", PasswordNeverExpires="True"))
+        self.assertIn(("AD-PWD-NOEXPIRE", "u", "high"), r)
+
+    def test_ordinary_primary_group_ignored(self):
+        self.assertEqual(rules_for(row(primaryGroupID="513")), set())
+
+    def test_primary_group_not_reported_as_nested(self):
+        fs = run_rules(load_users([row(primaryGroupID="512")]),
+                       Settings(now=NOW, group_parents=load_groups_csv(GROUPS)))
+        self.assertFalse([f for f in fs if f.rule == "AD-PRIV-NESTED"])
+
+
+class ComputerTests(unittest.TestCase):
+    def findings(self, *rows):
+        return {(f.rule, f.user) for f in run_computer_rules(load_computer_rows(rows), Settings(now=NOW))}
+
+    def test_stale_and_eol(self):
+        r = self.findings({"Name": "A", "Enabled": "True", "LastLogonDate": "2026-01-01T00:00:00Z",
+                           "OperatingSystem": "Windows 7 Professional"})
+        self.assertEqual(r, {("AD-COMP-STALE", "A"), ("AD-COMP-EOL-OS", "A")})
+
+    def test_supported_os_and_disabled_are_quiet(self):
+        self.assertEqual(self.findings({"Name": "B", "Enabled": "True", "LastLogonDate": "2026-11-20T00:00:00Z",
+                                        "OperatingSystem": "Windows 11 Pro"}), set())
+        self.assertEqual(self.findings({"Name": "C", "Enabled": "False", "OperatingSystem": "Windows XP"}), set())
+
+    def test_server_versions(self):
+        for os_name, bad in [("Windows Server 2012 R2 Standard", True), ("Windows Server 2016 Standard", False),
+                             ("Windows Server 2019 Datacenter", False), ("Windows 8.1 Pro", True), ("Windows 10 Pro", False)]:
+            got = self.findings({"Name": "S", "Enabled": "True", "OperatingSystem": os_name})
+            self.assertEqual(("AD-COMP-EOL-OS", "S") in got, bad, os_name)
+
+    def test_old_machine_password_and_missing_name(self):
+        self.assertIn(("AD-COMP-PWD-OLD", "D"), self.findings({"Name": "D", "Enabled": "True", "PasswordLastSet": "2026-01-01T00:00:00Z"}))
+        with self.assertRaises(ValueError):
+            load_computer_rows([{"Name": ""}])
+
+    def test_cli_computers_and_html(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            cli.main([EXAMPLE, "--now", "2026-11-30", "--computers", COMPUTERS, "--format", "html"])
+        out = buf.getvalue()
+        self.assertIn("AD-COMP-EOL-OS", out)
+        self.assertTrue(out.startswith("<!doctype html>"))
+
+
+class HtmlTests(unittest.TestCase):
+    def test_html_escapes(self):
+        from adtriage.report import as_html
+        out = as_html([Finding("R", "high", "<script>x</script>", "a & b")], 1)
+        self.assertNotIn("<script>x", out)
+        self.assertIn("&lt;script&gt;", out)
+        self.assertIn("a &amp; b", out)
 
 
 class PlanTests(unittest.TestCase):
