@@ -67,6 +67,7 @@ class User:
     spns: List[str] = field(default_factory=list)
     admin_count: bool = False
     sid_history: bool = False
+    primary_group_id: int = 0
 
 
 def _enabled(row: dict) -> bool:
@@ -97,6 +98,7 @@ def load_users(rows: Iterable[dict]) -> List[User]:
             description=(row.get("Description") or "").strip(),
             spns=[x for x in (row.get("ServicePrincipalNames") or "").replace("|", ";").split(";") if x.strip()],
             admin_count=(row.get("adminCount") or "").strip() == "1",
+            primary_group_id=int((row.get("primaryGroupID") or 0)),
             sid_history=bool((row.get("SIDHistory") or "").strip()),
         ))
     return users
