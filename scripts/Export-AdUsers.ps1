@@ -10,7 +10,7 @@ Import-Module ActiveDirectory
 $params = @{
     Filter     = '*'
     Properties = 'LastLogonDate','PasswordLastSet','PasswordNeverExpires','Created',
-                 'AccountExpirationDate','MemberOf','userAccountControl','Description','Enabled','ServicePrincipalNames','adminCount','SIDHistory'
+                 'AccountExpirationDate','MemberOf','userAccountControl','Description','Enabled','ServicePrincipalNames','adminCount','SIDHistory','primaryGroupID'
 }
 if ($SearchBase) { $params.SearchBase = $SearchBase }
 
@@ -28,6 +28,7 @@ Get-ADUser @params | ForEach-Object {
         Description           = $_.Description
         ServicePrincipalNames = ($_.ServicePrincipalNames -join ';')
         adminCount            = $_.adminCount
+        primaryGroupID        = $_.primaryGroupID
         SIDHistory            = ($_.SIDHistory -join ';')
     }
 } | Export-Csv -Path $Path -NoTypeInformation -Encoding UTF8
