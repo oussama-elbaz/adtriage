@@ -14,6 +14,8 @@ Built for helpdesk and sysadmin teams who need a quick, repeatable answer to "wh
 
    For nested group detection also run `.\scripts\Export-AdGroups.ps1 -Path groups.csv`.
 
+   For computer checks run `.\scripts\Export-AdComputers.ps1 -Path computers.csv`.
+
 2. Analyse the CSV anywhere:
 
    ```bash
@@ -22,6 +24,7 @@ Built for helpdesk and sysadmin teams who need a quick, repeatable answer to "wh
    python -m adtriage users.csv --stale-days 60 --min-severity medium
    python -m adtriage users.csv --plan cleanup.ps1
    python -m adtriage users.csv --groups groups.csv   # resolve nested groups
+   python -m adtriage users.csv --computers computers.csv --format html > audit.html
    ```
 
    Any `Get-ADUser | Export-Csv` file works if it has `SamAccountName` and some of the columns below. Timestamps can be ISO 8601 or raw FILETIME numbers.
@@ -43,6 +46,9 @@ Built for helpdesk and sysadmin teams who need a quick, repeatable answer to "wh
 | `AD-PRIV-SPN` | high | Privileged account with a service principal name (Kerberoasting). SPNs on ordinary accounts are not flagged |
 | `AD-ADMINCOUNT-ORPHAN` | low | `adminCount=1` but not in a listed privileged group. Often a leftover, or nested membership |
 | `AD-PRIV-NESTED` | high | Privileged only through nested groups (needs `--groups`) |
+| `AD-COMP-STALE` | medium | Enabled computer account with no logon for N days (needs `--computers`) |
+| `AD-COMP-EOL-OS` | high | Computer running an unsupported Windows version (XP, Vista, 7, 8/8.1, Server 2003/2008/2012) |
+| `AD-COMP-PWD-OLD` | low | Machine password not rotated for 180 days (default rotation is 30) |
 | `AD-SIDHISTORY` | medium | Populated `SIDHistory`, review migration leftovers |
 
 Use `--exclude NAME` (repeatable) to skip documented service or break-glass accounts.
@@ -67,15 +73,14 @@ Tests cover parsing (ISO and FILETIME), each rule and its edge cases, plan gener
 
 ## Limits
 
-- `scripts/Export-AdUsers.ps1` has not been run against a live domain by the author. Check the CSV it produces before relying on results.
+- The three `scripts/Export-Ad*.ps1` exporters have not been run against a live domain by the author. Check the CSVs they produce before relying on results.
 - Uses `LastLogonDate` (replicated roughly every 14 days), so "stale" is approximate by up to two weeks.
-- Only user accounts for now. Computer accounts, service account detection and group nesting are not covered.
+- Service account detection is only through `--exclude` and the SPN rule. The unsupported-OS list matches the OperatingSystem text only (no build numbers), so old Windows 10 builds are not caught.
 
 ## Roadmap
 
-- Computer account checks
+- Service account tagging
 - Fine-grained password policy (PSO) and `PASSWD_CANT_CHANGE` checks
-- HTML report
 
 ## License
 
